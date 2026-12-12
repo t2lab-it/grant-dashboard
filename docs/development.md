@@ -2,6 +2,8 @@
 
 ## セットアップ
 
+`package.json` は Node.js 22 以上を指定しています。CI では Node.js 22 と lockfile を使います。
+
 ```bash
 npm install
 ```
@@ -37,15 +39,24 @@ npm run dev:server
 主な画面:
 
 - `/`: 予算サマリと fund 一覧
+- `/fiscal-years`: 年度比較
+- `/search`: 予定と実績の横断検索
+- `/settings`: 表示、入力の既定値、分類の設定
 - `/imports`: import 履歴
 - `/imports/:importId`: import 詳細
 - `/funds/:fundId`: fund 詳細
+- `/funds/new`: 予算の作成
 - `/planned-items/new`: 予定項目の作成
 - `/actual-entries/new`: 実績項目の作成
 
 主な API ルート:
 
 - `/api/overview`
+- `/api/overview/monthly-summary`
+- `/api/header-alerts`
+- `/api/fiscal-year-comparison`
+- `/api/search`
+- `/api/classifications`
 - `/api/funds/:fundId`
 - `/api/planned-items`
 - `/api/actual-entries`
@@ -104,6 +115,7 @@ CI と同等の確認をローカルで行うには、clean install から順に
 
 ```bash
 npm ci
+npm run lint
 npm test
 npm run build
 npm run build:demo
@@ -167,6 +179,18 @@ Excelへの書戻しは差分確認後の明示的な操作です。
 静的デモでは同じAPI境界を `src/demo/` が処理し、編集内容をブラウザ内に保存します。
 SQLiteや実ファイルの入出力は使いません。
 照合履歴は初期seedの取込時点を示し、デモでの編集から独立させます。
+
+### 集計と画面更新
+
+目的は、研究者が各予算の執行済額と今後の予定を照らし合わせ、追加で使える金額を判断できることです。
+概要、予算詳細、年度比較、収支簿 Excel は次の規則を共有します。
+
+- `server/services/financialAggregates.ts` で、実績は実績月に全額、進行中の予定は予定月に `max(計画額 − 紐づく実績の合計, 0)` を計上します。完了・取消の予定は残予定額に含めません。予算の自由残高は交付額から実績額と残予定額を引いた値です。
+- 費目の予算行は明細と結合する前に費目別に合計します。横断集計で予算がすべて未設定なら `null` を保ち、明示的な 0 円と区別します。年度の月別表示は東京時間の年度に合わせ、4 月から翌年 3 月までの空白月を 0 円で補います。
+- 概要、警告、月別、予算詳細は対象の予算・明細をまとめて読みます。`tests/server/dashboard.test.ts` は実際の SQLite 文の実行回数を比較し、予算や明細ごとの再照会を検出します。
+- 更新後は概要・月別・年度比較・警告・検索と、変更した予算の詳細・入力候補を再取得対象にします。予算間の移動では移動元と移動先の両方が対象です。Excel 取込では同じ ID が別の明細を指し得るため、成功時に取込前のキャッシュを破棄します。
+
+検索の絞り込みと件数は `src/contracts/search.ts`、警告の優先順と予算別のまとめ方は `src/contracts/headerAlerts.ts` にあります。期限超過の警告は古い月から並べ、検索結果の表示上限に影響されません。
 
 概要のプロジェクト絞り込みは予算カードだけに作用し、指標と分析は年度全体を示します。
 比較表は表の枠内で横スクロールし、概要の共通凡例とカード別凡例の切替は配置側のCSSが担当します。

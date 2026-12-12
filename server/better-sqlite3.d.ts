@@ -21,6 +21,7 @@ declare module "better-sqlite3" {
 
   interface DatabaseOptions {
     readonly?: boolean;
+    verbose?: (sql: string) => void;
   }
 
   interface DatabaseConstructor {

@@ -135,3 +135,16 @@ export function buildYearEndRiskSummary(
     risks: riskFunds.slice(0, MAX_RISK_FUNDS),
   };
 }
+
+export function sumOverdueByFund(
+  rows: Array<{ fundId: number; month: string; plannedAmount: number }>,
+  currentMonth: string,
+) {
+  const overdue = new Map<number, number>();
+  for (const { fundId, month, plannedAmount } of rows) {
+    if (month < currentMonth && plannedAmount > 0) {
+      overdue.set(fundId, (overdue.get(fundId) ?? 0) + plannedAmount);
+    }
+  }
+  return overdue;
+}

@@ -14,13 +14,6 @@ export type ClassificationTag = {
   color: string;
 };
 
-type ClassificationTagRow = {
-  id: number;
-  kind: ClassificationKind;
-  name: string;
-  color: string;
-};
-
 export const CLASSIFICATION_NOT_FOUND_ERROR = "Classification not found";
 export const INVALID_CLASSIFICATION_ASSIGNMENT_ERROR = "Invalid classification assignment";
 
@@ -217,18 +210,27 @@ export function setAuxiliaryLabelAssignments(
 export function listAssignedClassifications(
   db: Database.Database,
   targetType: ClassificationTargetType,
-  targetId: number,
+  targetIds: number[],
+  kind?: ClassificationKind,
 ) {
-  return db
-    .prepare(
-      `
-      SELECT t.id, t.kind, t.name, t.color
-      FROM classification_assignments ca
-      INNER JOIN classification_tags t ON t.id = ca.tag_id
-      WHERE ca.target_type = @targetType
-        AND ca.target_id = @targetId
-      ORDER BY t.id
-      `,
-    )
-    .all({ targetType, targetId }) as ClassificationTagRow[];
+  const byTarget = new Map<number, ClassificationTag[]>();
+  if (targetIds.length === 0) return byTarget;
+
+  // Bind the set as one parameter even for funds with thousands of entries.
+  const rows = db.prepare<ClassificationTag & { targetId: number }>(`
+    SELECT ca.target_id AS targetId, t.id, t.kind, t.name, t.color
+    FROM classification_assignments ca
+    INNER JOIN classification_tags t ON t.id = ca.tag_id
+    WHERE ca.target_type = @targetType
+      AND ca.target_id IN (SELECT value FROM json_each(@ids))
+      AND (@kind IS NULL OR t.kind = @kind)
+    ORDER BY t.id
+  `).all({ targetType, ids: JSON.stringify(targetIds), kind: kind ?? null });
+
+  for (const { targetId, ...tag } of rows) {
+    const tags = byTarget.get(targetId) ?? [];
+    tags.push(tag);
+    byTarget.set(targetId, tags);
+  }
+  return byTarget;
 }

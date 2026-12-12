@@ -21,6 +21,18 @@ type ImportReviewRow = ImportHistoryRow & {
   warnings_json: string;
 };
 
+export function getLatestImportSummary(db: Database.Database) {
+  const row = db.prepare<Omit<ImportHistoryRow, "mapping_summary">>(`
+    SELECT id, source_filename, imported_at, warning_count, reconciliation_json
+    FROM imports
+    ORDER BY imported_at DESC, id DESC
+    LIMIT 1
+  `).get();
+  if (!row) return null;
+  const { reconciliation_json, ...summary } = row;
+  return { ...summary, reconciliation_ok: getStoredReconciliationStatus(reconciliation_json) };
+}
+
 export function listImportReviews(db: Database.Database): ImportHistoryItem[] {
   const rows = db.prepare(
     `
@@ -104,7 +116,7 @@ export function readStoredReconciliation(raw: string): ReconciliationReport {
   return result.data;
 }
 
-export function getStoredReconciliationStatus(raw: string): boolean | null {
+function getStoredReconciliationStatus(raw: string): boolean | null {
   try {
     return readStoredReconciliation(raw).ok;
   } catch {

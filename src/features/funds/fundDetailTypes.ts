@@ -1,4 +1,4 @@
-import type { CrossAggregateCategory } from "../../contracts/crossAggregateCategory";
+import type { CrossAggregateCategoryAmounts, FundCategoryAmounts } from "../../contracts/crossAggregateCategory";
 
 export type FundDetailAmountDisplayMode = "grouped-yen" | "plain-yen" | "thousand-yen";
 
@@ -12,21 +12,8 @@ export type FundDetailResponse = {
     projectTags: Array<{ id: number; kind: "project"; name: string; color: string }>;
     auxiliaryLabels: Array<{ id: number; kind: "auxiliary"; name: string; color: string }>;
   };
-  categories: Array<{
-    id: number;
-    categoryCode: string;
-    categoryName: string;
-    crossAggregateCategory: CrossAggregateCategory;
-    budgetAmount: number | null;
-    plannedAmount: number;
-    actualAmount: number;
-  }>;
-  crossAggregateCategories: Array<{
-    crossAggregateCategory: CrossAggregateCategory;
-    budgetAmount: number | null;
-    plannedAmount: number;
-    actualAmount: number;
-  }>;
+  categories: FundCategoryAmounts[];
+  crossAggregateCategories: CrossAggregateCategoryAmounts[];
   monthlyStatus: Array<{
     month: string;
     plannedAmount: number;
@@ -41,8 +28,6 @@ export type FundDetailResponse = {
     categoryName: string;
     description: string;
     amount: number;
-    remainingAmount: number;
-    status: "completed" | "cancelled";
     notes: string;
     auxiliaryLabels: Array<{ id: number; kind: "auxiliary"; name: string; color: string }>;
   }>;

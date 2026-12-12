@@ -67,8 +67,7 @@ function AppShellInner() {
   const staticDemoMode = isStaticDemoMode();
   const selectedFiscalYear = overviewData?.selectedFiscalYear ?? null;
   const availableFiscalYears = overviewData?.availableFiscalYears ?? [];
-  const currentFiscalYear = getFiscalYearFromSearch(location.search);
-  const needsFiscalYearSync = selectedFiscalYear !== null && currentFiscalYear !== selectedFiscalYear;
+  const needsFiscalYearSync = selectedFiscalYear !== null && requestedFiscalYear !== selectedFiscalYear;
 
   function pathWithCurrentFiscalYear(pathname: string) {
     return selectedFiscalYear === null ? pathname : buildPathWithFiscalYear(pathname, "", selectedFiscalYear);
@@ -79,7 +78,7 @@ function AppShellInner() {
       return;
     }
 
-    if (currentFiscalYear === selectedFiscalYear) {
+    if (requestedFiscalYear === selectedFiscalYear) {
       return;
     }
 
@@ -87,7 +86,7 @@ function AppShellInner() {
       `${location.pathname}${setFiscalYearInSearch(location.search, selectedFiscalYear)}${location.hash}`,
       { replace: true },
     );
-  }, [currentFiscalYear, location.hash, location.pathname, location.search, navigate, selectedFiscalYear]);
+  }, [requestedFiscalYear, location.hash, location.pathname, location.search, navigate, selectedFiscalYear]);
 
   function closeCreateEntryModal() {
     if (backgroundLocation === null) {

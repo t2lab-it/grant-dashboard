@@ -1,19 +1,12 @@
+import { parsePositiveInt } from "../contracts/queryParams";
+
 export type FiscalYearOverviewFields = {
   availableFiscalYears: number[];
   selectedFiscalYear: number | null;
 };
 
-export function parseFiscalYearParam(value: string | null) {
-  if (value === null) {
-    return undefined;
-  }
-
-  const fiscalYear = Number(value);
-  return Number.isInteger(fiscalYear) && fiscalYear > 0 ? fiscalYear : undefined;
-}
-
 export function getFiscalYearFromSearch(search: string) {
-  return parseFiscalYearParam(new URLSearchParams(search).get("year"));
+  return parsePositiveInt(new URLSearchParams(search).get("year"));
 }
 
 export function buildOverviewApiPath(fiscalYear: number | undefined) {

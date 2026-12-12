@@ -1,3 +1,4 @@
+import { parsePositiveInt } from "../../src/contracts/queryParams";
 import type { FastifyInstance } from "fastify";
 import { parsePositiveIntParam, sendApiError } from "./routeHelpers";
 import { buildJsonExportPayload } from "../exports/jsonSnapshot";
@@ -10,15 +11,6 @@ import {
   saveWorkbookExport,
   WorkbookExportError,
 } from "../exports/workbookExport";
-
-function parseFiscalYear(value: unknown) {
-  if (typeof value !== "string") {
-    return undefined;
-  }
-
-  const fiscalYear = Number(value);
-  return Number.isInteger(fiscalYear) && fiscalYear > 0 ? fiscalYear : undefined;
-}
 
 export function registerExportRoutes(app: FastifyInstance, { now }: { now: () => Date }) {
   app.get("/api/exports/json", () => {
@@ -42,7 +34,7 @@ export function registerExportRoutes(app: FastifyInstance, { now }: { now: () =>
 
     try {
       const exportResult = buildLedgerWorkbookExport(app.db, {
-        fiscalYear: parseFiscalYear(query.year),
+        fiscalYear: parsePositiveInt(query.year),
         fundId,
         exportedAt: now(),
       });

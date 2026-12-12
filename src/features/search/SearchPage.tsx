@@ -3,39 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { apiGet } from "../../lib/api";
 import { formatAmount } from "../../lib/format";
 
-type SearchTab = "all" | "overdue" | "unsettled" | "unlinked";
-type SearchEntryType = "planned" | "actual";
-
-type SearchResult = {
-  id: number;
-  type: SearchEntryType;
-  fundId: number;
-  fundName: string;
-  categoryId: number;
-  categoryName: string;
-  date: string;
-  month: string;
-  description: string;
-  notes: string;
-  amount: number;
-  remainingAmount: number | null;
-  statusLabel: string;
-  detailHref: string;
-  auxiliaryLabels: Array<{ id: number; kind: "auxiliary"; name: string; color: string; inherited: boolean }>;
-};
-
-type SearchResponse = {
-  selectedFiscalYear: number | null;
-  filters: {
-    funds: Array<{ id: number; name: string }>;
-    categories: Array<{ id: number; fundId: number; name: string }>;
-    auxiliaryLabels: Array<{ id: number; kind: "auxiliary"; name: string; color: string }>;
-  };
-  counts: Record<SearchTab, number>;
-  resultLimit: number;
-  totalResultCount: number;
-  results: SearchResult[];
-};
+import { parseEntryType, parseSearchTab, type SearchEntryType, type SearchResponse, type SearchTab } from "../../contracts/search";
 
 const TAB_LABELS: Array<{ value: SearchTab; label: string }> = [
   { value: "all", label: "検索結果" },
@@ -43,14 +11,6 @@ const TAB_LABELS: Array<{ value: SearchTab; label: string }> = [
   { value: "unsettled", label: "未精算予定" },
   { value: "unlinked", label: "未連携実績" },
 ];
-
-function getSearchTab(value: string | null): SearchTab {
-  return value === "overdue" || value === "unsettled" || value === "unlinked" ? value : "all";
-}
-
-function getSearchEntryType(value: string | null) {
-  return value === "planned" || value === "actual" ? value : "";
-}
 
 function setOrDelete(params: URLSearchParams, key: string, value: string) {
   if (value.length === 0 || (key === "tab" && value === "all")) {
@@ -91,7 +51,7 @@ function entryTypeLabel(type: SearchEntryType) {
 export function SearchPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const searchPath = buildSearchApiPath(searchParams);
-  const activeTab = getSearchTab(searchParams.get("tab"));
+  const activeTab = parseSearchTab(searchParams.get("tab"));
   const { data, isError, error, isFetching, refetch } = useQuery({
     queryKey: ["search", searchPath],
     queryFn: () => apiGet<SearchResponse>(searchPath),
@@ -174,7 +134,7 @@ export function SearchPage() {
         <label>
           種別
           <select
-            value={getSearchEntryType(searchParams.get("entryType"))}
+            value={parseEntryType(searchParams.get("entryType")) ?? ""}
             onChange={(event) => updateFilter("entryType", event.target.value)}
           >
             <option value="">すべて</option>

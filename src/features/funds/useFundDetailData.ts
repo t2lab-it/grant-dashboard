@@ -13,26 +13,18 @@ export function useFundDetailData(fundId: number) {
     enabled: hasValidFundId,
   });
 
-  async function refreshFundDetail() {
-    await queryClient.invalidateQueries({ queryKey: queryKeys.fund.detail(fundId) });
-  }
-
-  async function refreshFundDetailAndOverview() {
-    await Promise.all([
-      refreshFundDetail(),
-      invalidateFinancialSummaryQueries(queryClient),
-    ]);
+  function refreshFundDetail(destinationFundId = fundId) {
+    return invalidateFinancialSummaryQueries(queryClient, fundId, destinationFundId);
   }
 
   async function clearDeletedFund() {
     await invalidateFinancialSummaryQueries(queryClient);
-    queryClient.removeQueries({ queryKey: queryKeys.fund.detail(fundId), exact: true });
+    queryClient.removeQueries({ queryKey: queryKeys.fund.detail(fundId) });
   }
 
   return {
     ...query,
     clearDeletedFund,
     refreshFundDetail,
-    refreshFundDetailAndOverview,
   };
 }

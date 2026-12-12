@@ -2,12 +2,14 @@ import { beforeEach, describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
 import { runMigrations } from "../../server/db/migrate";
 import { getFundSnapshot, getMonthlySummarySnapshot, getOverviewSnapshot } from "../../server/services/dashboard";
+import { getHeaderAlertsSnapshot } from "../../server/services/headerAlerts";
 
 describe("dashboard calculations", () => {
   let db: Database.Database;
+  let statementCount = 0;
 
   beforeEach(() => {
-    db = new Database(":memory:");
+    db = new Database(":memory:", { verbose: () => { statementCount++; } });
     runMigrations(db);
 
     db.exec(`
@@ -33,6 +35,38 @@ describe("dashboard calculations", () => {
         (2, 1, 1, NULL, '2026-04-08', '書籍', 47590),
         (3, 1, 2, 3, '2026-08-10', '資料印刷', 150);
     `);
+  });
+
+  it("reads each dashboard view without a query per fund or entry", () => {
+    function countStatements(read: () => unknown) {
+      statementCount = 0;
+      read();
+      return statementCount;
+    }
+    function counts() {
+      return {
+        overview: countStatements(() => getOverviewSnapshot(db)),
+        alerts: countStatements(() => getHeaderAlertsSnapshot(db)),
+        monthly: countStatements(() => getMonthlySummarySnapshot(db, { fiscalYear: 2026, month: "2026-06" })),
+        detail: countStatements(() => getFundSnapshot(db, 1)),
+      };
+    }
+    const single = counts();
+    db.exec(`
+      INSERT INTO funds (id, name, fiscal_year, awarded_amount) VALUES (2, '追加予算', 2026, 1000);
+      INSERT INTO categories (id, fund_id, category_code, name, cross_aggregate_category)
+        VALUES (4, 2, 'other', 'その他', 'other');
+      INSERT INTO planned_items (id, fund_id, category_id, planned_date, scheduled_month, description, amount, status)
+        VALUES (7, 1, 1, '2026-06-01', '2026-06', '完了', 300, 'completed');
+      INSERT INTO actual_entries (id, fund_id, category_id, actual_date, description, amount)
+        VALUES (7, 1, 1, '2026-06-02', '追加実績', 200);
+      INSERT INTO classification_tags (id, kind, name) VALUES (1, 'auxiliary', '精算'), (2, 'auxiliary', '要確認');
+      INSERT INTO classification_assignments VALUES (1, 'planned_item', 7), (2, 'actual_entry', 7);
+    `);
+    expect(counts()).toEqual(single);
+    const detail = getFundSnapshot(db, 1);
+    expect(detail.plannedItemHistory[0].auxiliaryLabels).toMatchObject([{ name: "精算" }]);
+    expect(detail.actualEntries.find((row) => row.id === 7)?.auxiliaryLabels).toMatchObject([{ name: "要確認" }]);
   });
 
   it("keeps fund category budgets and remaining commitments scoped to each fund and year", () => {

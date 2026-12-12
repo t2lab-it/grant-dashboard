@@ -20,7 +20,7 @@ export type ActualEntryDialogProps =
       fundId: number;
       item: PlannedItem;
       onClose: () => void;
-      onSaved: () => Promise<void>;
+      onSaved: (destinationFundId?: number) => Promise<void>;
     }
   | {
       mode: "edit";
@@ -28,7 +28,7 @@ export type ActualEntryDialogProps =
       fiscalYear: number;
       entry: ActualEntry;
       onClose: () => void;
-      onSaved: () => Promise<void>;
+      onSaved: (destinationFundId?: number) => Promise<void>;
     }
   | {
       mode: "duplicate";
@@ -36,7 +36,7 @@ export type ActualEntryDialogProps =
       fiscalYear: number;
       entry: ActualEntry;
       onClose: () => void;
-      onSaved: () => Promise<void>;
+      onSaved: (destinationFundId?: number) => Promise<void>;
     };
 
 export function ActualEntryDialog(props: ActualEntryDialogProps) {
@@ -135,7 +135,7 @@ export function ActualEntryDialog(props: ActualEntryDialogProps) {
         return;
       }
 
-      await props.onSaved();
+      await props.onSaved(Number(selectedFundId));
       props.onClose();
     } catch {
       setBlockingMessage(submitErrorMessage);

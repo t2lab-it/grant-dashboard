@@ -39,6 +39,19 @@ export function inferJapaneseFiscalYear(date: Date) {
   return month >= 4 ? year : year - 1;
 }
 
+export function resolveFiscalYear(
+  available: number[],
+  requested?: number,
+  today = new Date(),
+): number | null {
+  if (available.length === 0) return null;
+  const target = requested ?? inferJapaneseFiscalYear(today);
+  return available.reduce((nearest, year) => {
+    const difference = Math.abs(year - target) - Math.abs(nearest - target);
+    return difference < 0 || (difference === 0 && year > nearest) ? year : nearest;
+  });
+}
+
 export function listFiscalYearMonths(fiscalYear: number) {
   return Array.from({ length: 12 }, (_, index) => {
     const fiscalMonth = index + 4;

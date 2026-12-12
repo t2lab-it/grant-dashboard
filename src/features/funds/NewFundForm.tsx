@@ -120,7 +120,6 @@ export function NewFundForm() {
       }
 
       await invalidateFinancialSummaryQueries(queryClient);
-      await queryClient.invalidateQueries({ queryKey: queryKeys.overview.detail(Number(values.fiscalYear)) });
       await navigate(`/funds/${result.data.fundId}${setFiscalYearInSearch("", Number(values.fiscalYear))}`);
 
       return {

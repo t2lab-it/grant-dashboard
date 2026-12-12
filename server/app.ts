@@ -1,3 +1,4 @@
+import { pathToFileURL } from "node:url";
 import Fastify from "fastify";
 import { createDb } from "./db/client";
 import { runMigrations } from "./db/migrate";
@@ -93,7 +94,7 @@ export async function buildServer({
   return app;
 }
 
-if (process.env.NODE_ENV !== "test") {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const app = await buildServer({ dbPath: process.env.BUDGET_DB_PATH ?? "app.db" });
   await app.listen({ port: Number(process.env.PORT ?? 3001) });
 }

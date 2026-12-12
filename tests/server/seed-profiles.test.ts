@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,6 +9,7 @@ import { loadSeedProfile } from "../../server/seeds/loadProfile";
 import { seedDatabase } from "../../server/seeds/seedDatabase";
 import { getFundSnapshot, getOverviewSnapshot } from "../../server/services/dashboard";
 import { getFiscalYearComparisonSnapshot } from "../../server/services/fiscalYearComparison";
+import { handleStaticDemoRequest, resetStaticDemoStore } from "../../src/demo/staticDemoApi";
 import { type SeedProfileTables, writeSeedProfile } from "../support/seed";
 
 const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -165,6 +166,39 @@ describe("seed profiles", () => {
     expect([2025, 2026, 2027].map((fiscalYear) => getOverviewSnapshot(db, { fiscalYear }).funds.length)).toEqual([2, 4, 2]);
 
     db.close();
+  });
+
+  it("shows the same funds, overdue priorities and search results in both demo modes", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "budget-seed-demo-views-"));
+    tempDirs.push(dir);
+    const dbPath = join(dir, "demo.db");
+    seedDatabase({ rootDir, profile: "demo", dbPath });
+    const app = await buildServer({ dbPath, seedDefaultClassifications: false });
+    resetStaticDemoStore();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-01T00:00:00+09:00"));
+    try {
+      for (const url of [
+        "/api/header-alerts?year=2026",
+        "/api/search?year=2026&tab=overdue",
+        "/api/overview?year=2026",
+        "/api/overview/monthly-summary?year=2026&month=2026-10",
+      ]) {
+        const local = await app.inject({ method: "GET", url });
+        const demo = await handleStaticDemoRequest(url);
+        expect(local.statusCode).toBe(200);
+        expect(demo.status).toBe(200);
+        const expected = local.json();
+        const actual = await demo.json();
+        // Static import history is synthetic, independent of the local DB.
+        delete expected.latestImport;
+        delete actual.latestImport;
+        expect.soft(actual, url).toEqual(expected);
+      }
+    } finally {
+      vi.useRealTimers();
+      await app.close();
+    }
   });
 
   it("demo profile makes past and future fiscal year edge cases observable", () => {

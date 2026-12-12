@@ -92,6 +92,19 @@ describe("API overview and export routes", () => {
       "計画明細",
       "実績明細",
     ]);
+    const rows = (sheet: string) => XLSX.utils.sheet_to_json<unknown[]>(workbook.Sheets[sheet], { header: 1 });
+    // Only the outstanding part of the 200,000 plan is committed. Cancelled plans remain in the detail.
+    expect(rows("予算別サマリ")[1].slice(4, 8)).toEqual([5080000, 150000, 50000, 4880000]);
+    expect(rows("費目別サマリ")[1].slice(7)).toEqual([20000, 150000, 50000, -180000]);
+    expect(rows("月別推移").find(([month]) => month === "2026-10")).toEqual([
+      "2026-10", 150000, 50000, 200000, 200000, 4880000,
+    ]);
+    expect(rows("計画明細").slice(1).map((row) => row.slice(11, 14))).toEqual([
+      [200000, 150000, "planned"], [30000, 0, "cancelled"], [40000, 0, "cancelled"],
+    ]);
+    expect(rows("概要").slice(-2)).toEqual([
+      ["latest_import_warning_count", 2], ["cross_aggregate_category_unset_count", 1],
+    ]);
   });
 
   it("filters ledger workbook export by the requested fiscal year", async () => {

@@ -215,10 +215,11 @@ describe("static demo API", () => {
       actual: 150000,
       freeBalance: 3500000,
     });
+    // The added equipment row has display order 1. The original equipment ID precedes personnel.
     expect(data.crossAggregateCategories).toEqual([
       { crossAggregateCategory: "travel", budgetAmount: 1200000, plannedAmount: 570000, actualAmount: 150000 },
-      { crossAggregateCategory: "personnel", budgetAmount: 600000, plannedAmount: 0, actualAmount: 0 },
       { crossAggregateCategory: "equipment", budgetAmount: 2160000, plannedAmount: 180000, actualAmount: 0 },
+      { crossAggregateCategory: "personnel", budgetAmount: 600000, plannedAmount: 0, actualAmount: 0 },
       { crossAggregateCategory: "other", budgetAmount: 800000, plannedAmount: 400000, actualAmount: 0 },
     ]);
     expect((data.funds as Array<{ name: string }>).map((fund) => fund.name)).toEqual(["デモ研究費A", "デモ研究費H（翌年度）", "翌年度基金"]);

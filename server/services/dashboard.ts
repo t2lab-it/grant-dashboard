@@ -1,48 +1,28 @@
-import { getStoredReconciliationStatus } from "./importReviews";
+import { buildFundCategories, sumCrossAggregateCategories } from "../../src/contracts/crossAggregateCategory";
 import type Database from "better-sqlite3";
+import { getLatestImportSummary } from "./importReviews";
 import {
-  getLinkedActualAmount,
-  getPendingPlannedCount,
-  listFundOverduePlannedAmountRows,
+  groupRowsBy,
+  LINKED_ACTUALS_CTE,
+  listAvailableFiscalYears,
+  listCategoryAggregateRows,
   listFundAggregateRows,
-  listFundCategoryAggregateRows,
-  listFundCrossAggregateCategoryRows,
-  listFundMonthlyAggregateRows,
   listFundRemainingPlannedItemRows,
-  listOverviewCrossAggregateCategoryMonthlyAggregateRows,
-  listOverviewCrossAggregateCategoryRows,
-  listOverviewMonthlyAggregateRows,
+  listMonthlyMovements,
+  REMAINING_PLANNED_AMOUNT_SQL,
+  sumFundAmounts,
   toFreeBalance,
-  type FundCategoryAggregateRow,
-  type FundCrossAggregateCategoryRow,
-  type FundMonthlyAggregateRow,
-  type FundRemainingPlannedItemRow,
-  type OverviewMonthlyAggregateRow,
 } from "./financialAggregates";
 import { isDemoTutorialEligible } from "./demoMetadata";
 import { listAssignedClassifications } from "./classifications";
 import {
+  buildFundMonthlyStatus,
   buildMonthlySummaryAmounts,
   buildOverviewMonthlyStatus,
-  type MonthlyMovement,
   type MonthlySummaryResponse,
 } from "../../src/contracts/monthlySummary";
-import { buildYearEndRiskSummary, defaultYearEndRiskThresholds } from "../../src/contracts/yearEndRisk";
-import { formatTokyoMonthKey, inferJapaneseFiscalYear } from "../../src/lib/calendar";
-
-type OverviewTotalsRow = {
-  assets: number;
-  committed: number;
-  actual: number;
-};
-
-type LatestImportRow = {
-  id: number;
-  source_filename: string;
-  imported_at: string;
-  warning_count: number;
-  reconciliation_json: string;
-};
+import { buildYearEndRiskSummary, defaultYearEndRiskThresholds, sumOverdueByFund } from "../../src/contracts/yearEndRisk";
+import { formatTokyoMonthKey, resolveFiscalYear } from "../../src/lib/calendar";
 
 type FundRow = {
   id: number;
@@ -82,114 +62,29 @@ type OverviewSnapshotOptions = {
   today?: Date;
 };
 
-
-function listAvailableFiscalYears(db: Database.Database) {
-  return (
-    db
-      .prepare(
-        `
-        SELECT DISTINCT fiscal_year AS fiscalYear
-        FROM funds
-        ORDER BY fiscal_year
-        `,
-      )
-      .all() as Array<{ fiscalYear: number }>
-  ).map((row) => row.fiscalYear);
-}
-
-function resolveFiscalYear(availableFiscalYears: number[], options: OverviewSnapshotOptions) {
-  if (availableFiscalYears.length === 0) {
-    return null;
-  }
-
-  const targetFiscalYear = options.fiscalYear ?? inferJapaneseFiscalYear(options.today ?? new Date());
-  if (availableFiscalYears.includes(targetFiscalYear)) {
-    return targetFiscalYear;
-  }
-
-  return availableFiscalYears.reduce((nearest, candidate) => {
-    const nearestDistance = Math.abs(nearest - targetFiscalYear);
-    const candidateDistance = Math.abs(candidate - targetFiscalYear);
-
-    if (candidateDistance < nearestDistance) {
-      return candidate;
-    }
-
-    if (candidateDistance === nearestDistance && candidate > nearest) {
-      return candidate;
-    }
-
-    return nearest;
-  });
-}
-
-function listOverviewMonthlyStatus(db: Database.Database, totalAssets: number, fiscalYear: number) {
-  const rows = listOverviewMonthlyAggregateRows(db, fiscalYear) as OverviewMonthlyAggregateRow[];
-  return buildOverviewMonthlyStatus(
-    totalAssets,
-    fiscalYear,
-    rows.map((row) => ({
-      month: row.month,
-      plannedAmount: row.committed,
-      actualAmount: row.actual,
-    })),
-  );
-}
-
-function toMonthlyMovements(rows: FundMonthlyAggregateRow[]): MonthlyMovement[] {
-  return rows.map((row) => ({
-    month: row.month,
-    plannedAmount: row.plannedAmount,
-    actualAmount: row.actualAmount,
-  }));
-}
-
-function getFundOverduePlannedAmountMap(db: Database.Database, fiscalYear: number, today: Date) {
-  return new Map(
-    listFundOverduePlannedAmountRows(db, fiscalYear, formatTokyoMonthKey(today)).map((row) => [
-      row.fundId,
-      row.overduePlannedAmount,
-    ]),
-  );
-}
-
 export function getOverviewSnapshot(db: Database.Database, options: OverviewSnapshotOptions = {}) {
+  const today = options.today ?? new Date();
   const availableFiscalYears = listAvailableFiscalYears(db);
-  const selectedFiscalYear = resolveFiscalYear(availableFiscalYears, options);
-  const aggregateRows = selectedFiscalYear === null ? [] : listFundAggregateRows(db, selectedFiscalYear);
-  const totals: OverviewTotalsRow = {
-    assets: aggregateRows.reduce((sum, row) => sum + row.awarded_amount, 0),
-    committed: aggregateRows.reduce((sum, row) => sum + row.committed_amount, 0),
-    actual: aggregateRows.reduce((sum, row) => sum + row.actual_amount, 0),
-  };
-
+  const selectedFiscalYear = resolveFiscalYear(availableFiscalYears, options.fiscalYear, today);
+  const scope = selectedFiscalYear === null ? null : { fiscalYear: selectedFiscalYear };
+  const aggregateRows = scope ? listFundAggregateRows(db, scope) : [];
+  const categories = scope ? listCategoryAggregateRows(db, scope) : [];
+  const movements = scope ? listMonthlyMovements(db, scope) : [];
+  const totals = sumFundAmounts(aggregateRows);
+  const categoriesByFund = groupRowsBy(categories, (row) => row.fundId);
+  const projectTags = listAssignedClassifications(db, "fund", aggregateRows.map((row) => row.id), "project");
   const funds = aggregateRows.map((row) => ({
-    ...row,
-    crossAggregateCategories: listFundCrossAggregateCategoryRows(db, row.id),
+    id: row.id,
+    fund_code: row.fund_code,
+    fiscal_year: row.fiscal_year,
+    name: row.name,
+    awarded_amount: row.awarded_amount,
+    committed_amount: row.committed_amount,
+    actual_amount: row.actual_amount,
+    crossAggregateCategories: sumCrossAggregateCategories(categoriesByFund.get(row.id) ?? []),
     freeBalance: toFreeBalance(row.awarded_amount, row.committed_amount, row.actual_amount),
-    projectTags: listAssignedClassifications(db, "fund", row.id).filter((tag) => tag.kind === "project"),
+    projectTags: projectTags.get(row.id) ?? [],
   }));
-  const monthlyStatus = selectedFiscalYear === null
-    ? []
-    : listOverviewMonthlyStatus(db, totals.assets, selectedFiscalYear);
-  const yearEndRisk = buildYearEndRiskSummary(
-    funds,
-    selectedFiscalYear === null
-      ? new Map()
-      : getFundOverduePlannedAmountMap(db, selectedFiscalYear, options.today ?? new Date()),
-    defaultYearEndRiskThresholds,
-  );
-
-  const latestImportRow = db
-    .prepare(
-      `
-      SELECT id, source_filename, imported_at, warning_count, reconciliation_json
-      FROM imports
-      ORDER BY imported_at DESC, id DESC
-      LIMIT 1
-      `,
-    )
-    .get() as LatestImportRow | undefined;
 
   return {
     availableFiscalYears,
@@ -198,23 +93,17 @@ export function getOverviewSnapshot(db: Database.Database, options: OverviewSnap
       ...totals,
       freeBalance: toFreeBalance(totals.assets, totals.committed, totals.actual),
     },
-    linkedActualAmount: selectedFiscalYear === null ? 0 : getLinkedActualAmount(db, selectedFiscalYear),
-    pendingPlannedCount: selectedFiscalYear === null ? 0 : getPendingPlannedCount(db, selectedFiscalYear),
-    crossAggregateCategories: selectedFiscalYear === null ? [] : listOverviewCrossAggregateCategoryRows(db, selectedFiscalYear),
-    yearEndRisk,
-    monthlyStatus,
-    latestImport: latestImportRow
-      ? {
-          id: latestImportRow.id,
-          source_filename: latestImportRow.source_filename,
-          imported_at: latestImportRow.imported_at,
-          warning_count: latestImportRow.warning_count,
-          reconciliation_ok: getStoredReconciliationStatus(latestImportRow.reconciliation_json),
-        }
-      : null,
-    tutorial: {
-      eligibleDemoData: isDemoTutorialEligible(db),
-    },
+    linkedActualAmount: aggregateRows.reduce((sum, row) => sum + row.linkedActualAmount, 0),
+    pendingPlannedCount: aggregateRows.reduce((sum, row) => sum + row.pendingPlannedCount, 0),
+    crossAggregateCategories: sumCrossAggregateCategories(categories),
+    yearEndRisk: buildYearEndRiskSummary(
+      funds,
+      sumOverdueByFund(movements, formatTokyoMonthKey(today)),
+      defaultYearEndRiskThresholds,
+    ),
+    monthlyStatus: scope ? buildOverviewMonthlyStatus(totals.assets, scope.fiscalYear, movements) : [],
+    latestImport: getLatestImportSummary(db),
+    tutorial: { eligibleDemoData: isDemoTutorialEligible(db) },
     funds,
   };
 }
@@ -223,46 +112,26 @@ export function getMonthlySummarySnapshot(
   db: Database.Database,
   { fiscalYear, month }: { fiscalYear: number; month: string },
 ): MonthlySummaryResponse {
-  const fundAggregateRows = listFundAggregateRows(db, fiscalYear);
-  const totalBudgetAmount = fundAggregateRows.reduce((sum, fund) => sum + fund.awarded_amount, 0);
-  const overviewMovements = (listOverviewMonthlyAggregateRows(db, fiscalYear) as OverviewMonthlyAggregateRow[])
-    .map((row) => ({
-      month: row.month,
-      plannedAmount: row.committed,
-      actualAmount: row.actual,
-    }));
-  const categoryMovements = listOverviewCrossAggregateCategoryMonthlyAggregateRows(db, fiscalYear);
-  const categoryMovementsByKey = new Map<string, MonthlyMovement[]>();
-
-  for (const movement of categoryMovements) {
-    const rows = categoryMovementsByKey.get(movement.crossAggregateCategory) ?? [];
-    rows.push(movement);
-    categoryMovementsByKey.set(movement.crossAggregateCategory, rows);
-  }
+  const funds = listFundAggregateRows(db, { fiscalYear });
+  const categories = sumCrossAggregateCategories(listCategoryAggregateRows(db, { fiscalYear }));
+  const movements = listMonthlyMovements(db, { fiscalYear });
+  const byFund = groupRowsBy(movements, (row) => row.fundId);
+  const byCategory = groupRowsBy(movements, (row) => row.crossAggregateCategory);
+  const totalBudget = funds.reduce((sum, fund) => sum + fund.awarded_amount, 0);
 
   return {
     fiscalYear,
     month,
     calculationBasis: "current_data",
-    summary: buildMonthlySummaryAmounts(totalBudgetAmount, fiscalYear, month, overviewMovements),
-    funds: fundAggregateRows.map((fund) => ({
+    summary: buildMonthlySummaryAmounts(totalBudget, fiscalYear, month, movements),
+    funds: funds.map((fund) => ({
       fundId: fund.id,
       fundName: fund.name,
-      ...buildMonthlySummaryAmounts(
-        fund.awarded_amount,
-        fiscalYear,
-        month,
-        toMonthlyMovements(listFundMonthlyAggregateRows(db, fund.id) as FundMonthlyAggregateRow[]),
-      ),
+      ...buildMonthlySummaryAmounts(fund.awarded_amount, fiscalYear, month, byFund.get(fund.id) ?? []),
     })),
-    crossAggregateCategories: listOverviewCrossAggregateCategoryRows(db, fiscalYear).map((category) => ({
-      crossAggregateCategory: category.crossAggregateCategory,
-      ...buildMonthlySummaryAmounts(
-        category.budgetAmount ?? 0,
-        fiscalYear,
-        month,
-        categoryMovementsByKey.get(category.crossAggregateCategory) ?? [],
-      ),
+    crossAggregateCategories: categories.map(({ crossAggregateCategory, budgetAmount }) => ({
+      crossAggregateCategory,
+      ...buildMonthlySummaryAmounts(budgetAmount ?? 0, fiscalYear, month, byCategory.get(crossAggregateCategory) ?? []),
     })),
   };
 }
@@ -278,13 +147,8 @@ export function getFundSnapshot(db: Database.Database, fundId: number) {
     )
     .get(fundId) as FundRow | undefined;
 
-  const categories = listFundCategoryAggregateRows(db, fundId) as FundCategoryAggregateRow[];
-  const crossAggregateCategories = listFundCrossAggregateCategoryRows(
-    db,
-    fundId,
-  ) as FundCrossAggregateCategoryRow[];
-
-  const monthlyStatus = listFundMonthlyAggregateRows(db, fundId) as FundMonthlyAggregateRow[];
+  const categoryRows = listCategoryAggregateRows(db, { fundId });
+  const monthlyStatus = buildFundMonthlyStatus(listMonthlyMovements(db, { fundId }));
 
   const actualEntries = db
     .prepare(
@@ -306,16 +170,11 @@ export function getFundSnapshot(db: Database.Database, fundId: number) {
     )
     .all(fundId) as FundActualEntryRow[];
 
-  const plannedItemRows = listFundRemainingPlannedItemRows(db, fundId) as FundRemainingPlannedItemRow[];
+  const plannedItemRows = listFundRemainingPlannedItemRows(db, fundId);
   const plannedItemHistoryRows = db
     .prepare(
       `
-      WITH linked_actuals AS (
-        SELECT planned_item_id, SUM(amount) AS linked_amount
-        FROM actual_entries
-        WHERE planned_item_id IS NOT NULL
-        GROUP BY planned_item_id
-      )
+      WITH ${LINKED_ACTUALS_CTE}
       SELECT
         p.id,
         p.planned_date AS plannedDate,
@@ -326,7 +185,7 @@ export function getFundSnapshot(db: Database.Database, fundId: number) {
         p.description,
         p.amount,
         CASE
-          WHEN p.status = 'completed' AND p.amount - COALESCE(la.linked_amount, 0) > 0 THEN p.amount - COALESCE(la.linked_amount, 0)
+          WHEN p.status = 'completed' THEN ${REMAINING_PLANNED_AMOUNT_SQL}
           ELSE 0
         END AS remainingAmount,
         p.status,
@@ -340,43 +199,22 @@ export function getFundSnapshot(db: Database.Database, fundId: number) {
     )
     .all(fundId) as FundPlannedItemHistoryRow[];
 
-  const plannedItems = plannedItemRows.map((row) => ({
-    ...row,
-    auxiliaryLabels: listAssignedClassifications(db, "planned_item", row.id).filter(
-      (tag) => tag.kind === "auxiliary",
-    ),
-  }));
-  const plannedItemHistory = plannedItemHistoryRows.map((row) => ({
-    ...row,
-    auxiliaryLabels: listAssignedClassifications(db, "planned_item", row.id).filter(
-      (tag) => tag.kind === "auxiliary",
-    ),
-  }));
-  const actualEntriesWithLabels = actualEntries.map((row) => ({
-    ...row,
-    auxiliaryLabels: listAssignedClassifications(db, "actual_entry", row.id).filter(
-      (tag) => tag.kind === "auxiliary",
-    ),
-  }));
-
-  const fundClassifications =
-    fund === undefined ? [] : listAssignedClassifications(db, "fund", fund.id);
-  const fundWithClassifications =
-    fund === undefined
-      ? undefined
-      : {
-          ...fund,
-          projectTags: fundClassifications.filter((tag) => tag.kind === "project"),
-          auxiliaryLabels: fundClassifications.filter((tag) => tag.kind === "auxiliary"),
-        };
+  const plannedLabels = listAssignedClassifications(
+    db, "planned_item", [...plannedItemRows, ...plannedItemHistoryRows].map((row) => row.id), "auxiliary",
+  );
+  const actualLabels = listAssignedClassifications(db, "actual_entry", actualEntries.map((row) => row.id), "auxiliary");
+  const fundClassifications = fund ? listAssignedClassifications(db, "fund", [fundId]).get(fundId) ?? [] : [];
 
   return {
-    fund: fundWithClassifications,
-    categories,
-    crossAggregateCategories,
+    fund: fund && {
+      ...fund,
+      projectTags: fundClassifications.filter((tag) => tag.kind === "project"),
+      auxiliaryLabels: fundClassifications.filter((tag) => tag.kind === "auxiliary"),
+    },
+    ...buildFundCategories(categoryRows),
     monthlyStatus,
-    actualEntries: actualEntriesWithLabels,
-    plannedItems,
-    plannedItemHistory,
+    actualEntries: actualEntries.map((row) => ({ ...row, auxiliaryLabels: actualLabels.get(row.id) ?? [] })),
+    plannedItems: plannedItemRows.map((row) => ({ ...row, auxiliaryLabels: plannedLabels.get(row.id) ?? [] })),
+    plannedItemHistory: plannedItemHistoryRows.map((row) => ({ ...row, auxiliaryLabels: plannedLabels.get(row.id) ?? [] })),
   };
 }

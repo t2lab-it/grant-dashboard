@@ -28,7 +28,8 @@ import {
   getStaticSearchSnapshot,
 } from "./staticDemoReadModels";
 import type { ApiErrorResponse } from "../contracts/apiError";
-import { isFiscalYearMonth, isMonthKey } from "../contracts/monthlySummary";
+import { parseMonthlySummaryQuery, parsePositiveInt } from "../contracts/queryParams";
+import { parseSearchQuery } from "../contracts/search";
 import {
   actualEntryEditSchema,
   actualEntrySchema,
@@ -200,83 +201,19 @@ function parseStaticDemoPath(path: string) {
   };
 }
 
-function parseFiscalYear(value: string | null) {
-  if (value === null) {
-    return undefined;
-  }
-
-  const fiscalYear = Number(value);
-  return Number.isInteger(fiscalYear) && fiscalYear > 0 ? fiscalYear : undefined;
-}
-
-function parsePositiveInt(value: string | null) {
-  if (value === null) {
-    return undefined;
-  }
-
-  const parsed = Number(value);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
-}
-
-function parseText(value: string | null) {
-  return value !== null && value.trim().length > 0 ? value : undefined;
-}
-
-function parseMonth(value: string | null) {
-  return value !== null && /^\d{4}-\d{2}$/.test(value) ? value : undefined;
-}
-
-function parseSearchTab(value: string | null) {
-  return value === "all" || value === "overdue" || value === "unsettled" || value === "unlinked"
-    ? value
-    : undefined;
-}
-
-function parseEntryType(value: string | null) {
-  return value === "planned" || value === "actual" ? value : undefined;
-}
-
 export async function handleStaticDemoRequest(path: string, init: StaticDemoRequestInit = {}) {
   const method = init.method ?? "GET";
   const { pathname, searchParams } = parseStaticDemoPath(path);
 
   try {
     if (method === "GET" && pathname === "/api/overview/monthly-summary") {
-      const fiscalYear = parseFiscalYear(searchParams.get("year"));
-      const month = searchParams.get("month");
-      if (fiscalYear === undefined) {
-        return errorResponse(
-          {
-            code: "invalid_fiscal_year",
-            message: "年度を正の整数で指定してください。",
-          },
-          400,
-        );
-      }
-      if (month === null || !isMonthKey(month)) {
-        return errorResponse(
-          {
-            code: "invalid_month",
-            message: "月を YYYY-MM 形式で指定してください。",
-          },
-          400,
-        );
-      }
-      if (!isFiscalYearMonth(fiscalYear, month)) {
-        return errorResponse(
-          {
-            code: "month_outside_fiscal_year",
-            message: "指定した月は年度の範囲外です。",
-          },
-          400,
-        );
-      }
-
-      return jsonResponse(getStaticMonthlySummarySnapshot(fiscalYear, month));
+      const query = parseMonthlySummaryQuery(searchParams.get("year"), searchParams.get("month"));
+      if ("error" in query) return errorResponse(query.error, 400);
+      return jsonResponse(getStaticMonthlySummarySnapshot(query.fiscalYear, query.month));
     }
 
     if (method === "GET" && pathname === "/api/overview") {
-      return jsonResponse(getStaticOverviewSnapshot(parseFiscalYear(searchParams.get("year"))));
+      return jsonResponse(getStaticOverviewSnapshot(parsePositiveInt(searchParams.get("year"))));
     }
 
     if (method === "GET" && pathname === "/api/fiscal-year-comparison") {
@@ -284,23 +221,11 @@ export async function handleStaticDemoRequest(path: string, init: StaticDemoRequ
     }
 
     if (method === "GET" && pathname === "/api/search") {
-      return jsonResponse(
-        getStaticSearchSnapshot({
-          fiscalYear: parseFiscalYear(searchParams.get("year")),
-          tab: parseSearchTab(searchParams.get("tab")),
-          keyword: parseText(searchParams.get("keyword")),
-          fundId: parsePositiveInt(searchParams.get("fundId")),
-          categoryId: parsePositiveInt(searchParams.get("categoryId")),
-          auxiliaryLabelId: parsePositiveInt(searchParams.get("auxiliaryLabelId")),
-          entryType: parseEntryType(searchParams.get("entryType")),
-          monthFrom: parseMonth(searchParams.get("monthFrom")),
-          monthTo: parseMonth(searchParams.get("monthTo")),
-        }),
-      );
+      return jsonResponse(getStaticSearchSnapshot(parseSearchQuery((key) => searchParams.get(key))));
     }
 
     if (method === "GET" && pathname === "/api/header-alerts") {
-      return jsonResponse(getStaticHeaderAlertsSnapshot(parseFiscalYear(searchParams.get("year"))));
+      return jsonResponse(getStaticHeaderAlertsSnapshot(parsePositiveInt(searchParams.get("year"))));
     }
 
     if (method === "GET" && pathname === "/api/imports") {

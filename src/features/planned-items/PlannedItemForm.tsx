@@ -255,8 +255,7 @@ export function PlannedItemForm() {
       }
 
       const warnings = result.data.warnings ?? [];
-      await invalidateFinancialSummaryQueries(queryClient);
-      await queryClient.invalidateQueries({ queryKey: queryKeys.fund.detail(Number(values.fundId)) });
+      await invalidateFinancialSummaryQueries(queryClient, Number(values.fundId));
 
       return {
         infoMessage: warnings.length > 0 ? "予定項目を保存しました。警告を確認してください。" : "予定項目を保存しました。",
@@ -306,8 +305,7 @@ export function PlannedItemForm() {
       }
 
       const warnings = result.data.warnings ?? [];
-      await invalidateFinancialSummaryQueries(queryClient);
-      await queryClient.invalidateQueries({ queryKey: queryKeys.fund.detail(Number(values.fundId)) });
+      await invalidateFinancialSummaryQueries(queryClient, Number(values.fundId));
 
       return {
         infoMessage:

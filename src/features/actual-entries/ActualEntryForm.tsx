@@ -176,8 +176,7 @@ export function ActualEntryForm() {
       }
 
       const { remainingPlannedAmount } = result.data;
-      await invalidateFinancialSummaryQueries(queryClient);
-      await queryClient.invalidateQueries({ queryKey: queryKeys.fund.detail(Number(values.fundId)) });
+      await invalidateFinancialSummaryQueries(queryClient, Number(values.fundId));
 
       if (
         typeof remainingPlannedAmount === "number" &&

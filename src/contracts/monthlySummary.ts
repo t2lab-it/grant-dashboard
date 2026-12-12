@@ -35,7 +35,7 @@ export type MonthlySummaryResponse = {
   crossAggregateCategories: MonthlySummaryCrossAggregateCategory[];
 };
 
-function normalizeFiscalYearMovements(fiscalYear: number, movements: MonthlyMovement[]) {
+function groupMovementsByMonth(movements: MonthlyMovement[]) {
   const movementsByMonth = new Map<string, MonthlyMovement>();
 
   for (const movement of movements) {
@@ -49,6 +49,17 @@ function normalizeFiscalYearMovements(fiscalYear: number, movements: MonthlyMove
     movementsByMonth.set(movement.month, current);
   }
 
+  return movementsByMonth;
+}
+
+export function buildFundMonthlyStatus(movements: MonthlyMovement[]) {
+  return Array.from(groupMovementsByMonth(movements).values())
+    .sort((a, b) => a.month.localeCompare(b.month))
+    .map((row) => ({ ...row, totalAmount: row.plannedAmount + row.actualAmount }));
+}
+
+export function normalizeFiscalYearMovements(fiscalYear: number, movements: MonthlyMovement[]) {
+  const movementsByMonth = groupMovementsByMonth(movements);
   return listFiscalYearMonths(fiscalYear).map(
     (month) => movementsByMonth.get(month) ?? { month, plannedAmount: 0, actualAmount: 0 },
   );

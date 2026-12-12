@@ -1,15 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
 import { runMigrations } from "../../server/db/migrate";
+import { getFundSnapshot, getOverviewSnapshot } from "../../server/services/dashboard";
 import {
-  getLinkedActualAmount,
-  getPendingPlannedCount,
   listFundAggregateRows,
-  listFundCategoryAggregateRows,
-  listFundCrossAggregateCategoryRows,
-  listFundMonthlyAggregateRows,
   listFundRemainingPlannedItemRows,
-  listOverviewMonthlyAggregateRows,
   toFreeBalance,
 } from "../../server/services/financialAggregates";
 
@@ -70,6 +65,9 @@ describe("financial aggregate read models", () => {
         id: 1,
         fiscal_year: 2026,
         fund_code: "SCI",
+        display_order: 1,
+        pendingPlannedCount: 2,
+        linkedActualAmount: 150000,
         name: "Science",
         awarded_amount: 1000000,
         committed_amount: 150000,
@@ -79,6 +77,9 @@ describe("financial aggregate read models", () => {
         id: 2,
         fiscal_year: 2026,
         fund_code: "OPS",
+        display_order: 2,
+        pendingPlannedCount: 1,
+        linkedActualAmount: 0,
         name: "Operations",
         awarded_amount: 500000,
         committed_amount: 80000,
@@ -86,7 +87,8 @@ describe("financial aggregate read models", () => {
       },
     ]);
 
-    expect(listFundCategoryAggregateRows(db, 1)).toEqual([
+    const fund = getFundSnapshot(db, 1);
+    expect(fund.categories).toEqual([
       {
         id: 1,
         categoryCode: "TRAVEL",
@@ -107,7 +109,7 @@ describe("financial aggregate read models", () => {
       },
     ]);
 
-    expect(listFundMonthlyAggregateRows(db, 1)).toEqual([
+    expect(fund.monthlyStatus).toEqual([
       { month: "2026-04", plannedAmount: 0, actualAmount: 30000, totalAmount: 30000 },
       { month: "2026-05", plannedAmount: 150000, actualAmount: 50000, totalAmount: 200000 },
       { month: "2026-06", plannedAmount: 0, actualAmount: 100000, totalAmount: 100000 },
@@ -119,7 +121,7 @@ describe("financial aggregate read models", () => {
   });
 
   it("groups fund totals by cross aggregate category", () => {
-    expect(listFundCrossAggregateCategoryRows(db, 1)).toEqual([
+    expect(getFundSnapshot(db, 1).crossAggregateCategories).toEqual([
       {
         crossAggregateCategory: "travel",
         budgetAmount: 300000,
@@ -136,9 +138,10 @@ describe("financial aggregate read models", () => {
   });
 
   it("reports overview helper totals and canonical free balance from the same semantics", () => {
-    expect(getLinkedActualAmount(db)).toBe(150000);
-    expect(getPendingPlannedCount(db)).toBe(3);
-    expect(listOverviewMonthlyAggregateRows(db)).toEqual([
+    const overview = getOverviewSnapshot(db);
+    expect(overview.linkedActualAmount).toBe(150000);
+    expect(overview.pendingPlannedCount).toBe(3);
+    expect(overview.monthlyStatus.slice(0, 4).map(({ month, committed, actual }) => ({ month, committed, actual }))).toEqual([
       { month: "2026-04", committed: 0, actual: 30000 },
       { month: "2026-05", committed: 150000, actual: 50000 },
       { month: "2026-06", committed: 0, actual: 100000 },

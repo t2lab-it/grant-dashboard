@@ -94,7 +94,7 @@ function toHeaderYearEndRisk(risk: YearEndRiskFund, kind: YearEndRiskKind): Head
   };
 }
 
-export function toHeaderYearEndRisks(risk: YearEndRiskFund): HeaderAlertYearEndRisk[] {
+function toHeaderYearEndRisks(risk: YearEndRiskFund): HeaderAlertYearEndRisk[] {
   return sortHeaderYearEndRiskKinds(risk.riskKinds).map((kind) => toHeaderYearEndRisk(risk, kind));
 }
 

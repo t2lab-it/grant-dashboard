@@ -1,41 +1,7 @@
 import type { StaticDemoBudgetLine, StaticDemoCategory, StaticDemoFund, StaticDemoPlannedItem, StaticDemoState } from "./staticDemoData";
 import { isCrossAggregateCategory, type CrossAggregateCategory } from "../contracts/crossAggregateCategory";
 import { buildOverviewMonthlyStatus, type MonthlyMovement } from "../contracts/monthlySummary";
-import { formatTokyoMonthKey, inferJapaneseFiscalYear } from "../lib/calendar";
 
-type StaticSearchTab = "all" | "overdue" | "unsettled" | "unlinked";
-type StaticSearchEntryType = "planned" | "actual";
-
-export type StaticSearchOptions = {
-  fiscalYear?: number;
-  tab?: StaticSearchTab;
-  keyword?: string;
-  fundId?: number;
-  categoryId?: number;
-  auxiliaryLabelId?: number;
-  entryType?: StaticSearchEntryType;
-  monthFrom?: string;
-  monthTo?: string;
-  today?: Date;
-};
-
-export type StaticSearchResult = {
-  id: number;
-  type: StaticSearchEntryType;
-  fundId: number;
-  fundName: string;
-  categoryId: number;
-  categoryName: string;
-  date: string;
-  month: string;
-  description: string;
-  notes: string;
-  amount: number;
-  remainingAmount: number | null;
-  statusLabel: string;
-  detailHref: string;
-  auxiliaryLabels: Array<{ id: number; kind: "auxiliary"; name: string; color: string; inherited: boolean }>;
-};
 export function nextId(rows: Array<{ id: number }>) {
   return rows.reduce((maxId, row) => Math.max(maxId, row.id), 0) + 1;
 }
@@ -163,48 +129,27 @@ export function getFundActualAmount(state: StaticDemoState, fundId: number) {
     .reduce((sum, entry) => sum + entry.amount, 0);
 }
 
-export function getStaticOverviewCrossAggregateCategories(state: StaticDemoState, fiscalYear: number, fundId?: number) {
-  const scopedFundIds = new Set(
-    state.funds.filter((fund) => fund.fiscal_year === fiscalYear && (fundId === undefined || fund.id === fundId)).map((fund) => fund.id),
-  );
-  const rowsByCategory = new Map<
-    CrossAggregateCategory,
-    {
-      crossAggregateCategory: CrossAggregateCategory;
-      budgetAmount: number | null;
-      plannedAmount: number;
-      actualAmount: number;
-    }
-  >();
+function getStaticCategoryAmounts(state: StaticDemoState, categoryId: number) {
+  const budgetAmount = sumBudgetLines(state.budget_lines.filter((line) => line.category_id === categoryId));
+  const plannedAmount = state.planned_items
+    .filter((item) => item.category_id === categoryId && item.status === "planned")
+    .reduce((sum, item) => sum + getRemainingPlannedAmount(state, item), 0);
+  const actualAmount = state.actual_entries
+    .filter((entry) => entry.category_id === categoryId)
+    .reduce((sum, entry) => sum + entry.amount, 0);
+  return { budgetAmount, plannedAmount, actualAmount };
+}
 
-  for (const category of sortCategories(state.categories.filter((row) => scopedFundIds.has(row.fund_id)))) {
-    const crossAggregateCategory = category.cross_aggregate_category;
-    const current = rowsByCategory.get(crossAggregateCategory) ?? {
-      crossAggregateCategory,
-      budgetAmount: null,
-      plannedAmount: 0,
-      actualAmount: 0,
-    };
-    const categoryBudgetAmount = sumBudgetLines(
-      state.budget_lines.filter((line) => line.category_id === category.id),
-    );
-    const plannedAmount = state.planned_items
-      .filter((item) => item.category_id === category.id && item.status === "planned")
-      .reduce((sum, item) => sum + getRemainingPlannedAmount(state, item), 0);
-    const actualAmount = state.actual_entries
-      .filter((entry) => entry.category_id === category.id)
-      .reduce((sum, entry) => sum + entry.amount, 0);
-
-    current.budgetAmount =
-      current.budgetAmount === null && categoryBudgetAmount === null
-        ? null
-        : (current.budgetAmount ?? 0) + (categoryBudgetAmount ?? 0);
-    current.plannedAmount += plannedAmount;
-    current.actualAmount += actualAmount;
-    rowsByCategory.set(crossAggregateCategory, current);
-  }
-
-  return Array.from(rowsByCategory.values());
+export function getStaticFundCategories(state: StaticDemoState, fundId: number) {
+  return sortCategories(state.categories.filter((category) => category.fund_id === fundId))
+    .map((category) => ({
+      id: category.id,
+      categoryCode: category.category_code,
+      categoryName: category.name,
+      displayOrder: category.display_order,
+      crossAggregateCategory: category.cross_aggregate_category,
+      ...getStaticCategoryAmounts(state, category.id),
+    }));
 }
 
 export function toFreeBalance(assets: number, committed: number, actual: number) {
@@ -237,129 +182,6 @@ export function sortCategories(categories: StaticDemoCategory[]) {
 
 export function listAvailableFiscalYears(state: StaticDemoState) {
   return Array.from(new Set(state.funds.map((fund) => fund.fiscal_year))).sort((a, b) => a - b);
-}
-
-export function resolveFiscalYear(state: StaticDemoState, requestedFiscalYear?: number) {
-  const availableFiscalYears = listAvailableFiscalYears(state);
-  if (availableFiscalYears.length === 0) {
-    return null;
-  }
-
-  const targetFiscalYear = requestedFiscalYear ?? inferJapaneseFiscalYear(new Date());
-  if (availableFiscalYears.includes(targetFiscalYear)) {
-    return targetFiscalYear;
-  }
-
-  return availableFiscalYears.reduce((nearest, candidate) => {
-    const nearestDistance = Math.abs(nearest - targetFiscalYear);
-    const candidateDistance = Math.abs(candidate - targetFiscalYear);
-
-    if (candidateDistance < nearestDistance) {
-      return candidate;
-    }
-
-    if (candidateDistance === nearestDistance && candidate > nearest) {
-      return candidate;
-    }
-
-    return nearest;
-  });
-}
-
-export function formatYen(amount: number) {
-  return `${new Intl.NumberFormat("ja-JP").format(amount)}円`;
-}
-
-export function normalizeText(value: string) {
-  return value.trim().toLocaleLowerCase();
-}
-
-export function compareSearchResults(a: StaticSearchResult, b: StaticSearchResult) {
-  const monthComparison = b.month.localeCompare(a.month);
-  if (monthComparison !== 0) {
-    return monthComparison;
-  }
-
-  const dateComparison = b.date.localeCompare(a.date);
-  if (dateComparison !== 0) {
-    return dateComparison;
-  }
-
-  if (a.type !== b.type) {
-    return a.type === "planned" ? -1 : 1;
-  }
-
-  return a.id - b.id;
-}
-
-export function matchesSearchKeyword(result: StaticSearchResult, keyword?: string) {
-  if (keyword === undefined || keyword.trim().length === 0) {
-    return true;
-  }
-
-  return normalizeText(
-    `${result.description} ${result.notes} ${result.fundName} ${result.categoryName}`,
-  ).includes(normalizeText(keyword));
-}
-
-export function matchesSearchFilters(result: StaticSearchResult, options: StaticSearchOptions) {
-  if (!matchesSearchKeyword(result, options.keyword)) {
-    return false;
-  }
-
-  if (options.fundId !== undefined && result.fundId !== options.fundId) {
-    return false;
-  }
-
-  if (options.categoryId !== undefined && result.categoryId !== options.categoryId) {
-    return false;
-  }
-
-  if (
-    options.auxiliaryLabelId !== undefined &&
-    !result.auxiliaryLabels.some((label) => label.id === options.auxiliaryLabelId)
-  ) {
-    return false;
-  }
-
-  if (options.entryType !== undefined && result.type !== options.entryType) {
-    return false;
-  }
-
-  if (options.monthFrom !== undefined && result.month < options.monthFrom) {
-    return false;
-  }
-
-  if (options.monthTo !== undefined && result.month > options.monthTo) {
-    return false;
-  }
-
-  return true;
-}
-
-export function matchesSearchTab(result: StaticSearchResult, tab: StaticSearchTab, month: string) {
-  switch (tab) {
-    case "overdue":
-      return result.type === "planned" && result.month < month && (result.remainingAmount ?? 0) > 0;
-    case "unsettled":
-      return result.type === "planned" && (result.remainingAmount ?? 0) > 0;
-    case "unlinked":
-      return result.type === "actual" && result.statusLabel === "未連携";
-    case "all":
-      return true;
-  }
-}
-
-export function getPlannedStatusLabel(status: StaticDemoPlannedItem["status"], remainingAmount: number) {
-  if (status === "cancelled") {
-    return "取消";
-  }
-
-  if (status === "completed") {
-    return "完了";
-  }
-
-  return remainingAmount > 0 ? `未精算 ${formatYen(remainingAmount)}` : "精算済み";
 }
 
 export function getOverviewMonthlyStatus(state: StaticDemoState, totalAssets: number, fiscalYear: number) {
@@ -415,27 +237,4 @@ export function getStaticMonthlyMovements(
   }
 
   return Array.from(byMonth.values());
-}
-
-export function getStaticFundOverduePlannedAmountMap(state: StaticDemoState, fiscalYear: number, today: Date) {
-  const currentMonth = formatTokyoMonthKey(today);
-  const scopedFundIds = new Set(
-    state.funds.filter((fund) => fund.fiscal_year === fiscalYear).map((fund) => fund.id),
-  );
-  const overdueByFundId = new Map<number, number>();
-
-  for (const item of state.planned_items) {
-    if (item.status !== "planned" || !scopedFundIds.has(item.fund_id) || item.scheduled_month >= currentMonth) {
-      continue;
-    }
-
-    const remainingAmount = getRemainingPlannedAmount(state, item);
-    if (remainingAmount <= 0) {
-      continue;
-    }
-
-    overdueByFundId.set(item.fund_id, (overdueByFundId.get(item.fund_id) ?? 0) + remainingAmount);
-  }
-
-  return overdueByFundId;
 }

@@ -1,4 +1,5 @@
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { queryKeys } from "../../src/lib/queryKeys";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildOverviewResponse, fetchMock, renderAppRoute, resetOverviewTestState } from "./overviewTestUtils";
@@ -88,7 +89,8 @@ describe("Overview import/export", () => {
       throw new Error(`Unhandled request: ${method} ${url}`);
     });
 
-    renderAppRoute("/");
+    const { queryClient } = renderAppRoute("/");
+    queryClient.setQueryData(queryKeys.fund.detail(1), { fund: { id: 1, name: "取込前の予算" } });
 
     await screen.findByText("まだインポート実行なし");
     await user.click(within(screen.getByRole("navigation", { name: "メインナビゲーション" })).getByRole("button", { name: "インポート" }));
@@ -114,6 +116,7 @@ describe("Overview import/export", () => {
       expect(screen.queryByRole("dialog", { name: "workbook をインポート" })).not.toBeInTheDocument();
     });
     expect(screen.getByText("workbook を取り込みました: budget2026.xlsx")).toBeInTheDocument();
+    expect(queryClient.getQueryData(queryKeys.fund.detail(1))).toBeUndefined();
 
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/imports/workbook/preview",

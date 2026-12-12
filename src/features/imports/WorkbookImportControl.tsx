@@ -3,13 +3,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ModalShell } from "../../app/ModalShell";
 import type { WorkbookImportPreview, WorkbookImportResult } from "../../contracts/imports";
 import { apiPostFile } from "../../lib/api";
-import { invalidateFinancialSummaryQueries } from "../../lib/invalidateFinancialSummaryQueries";
-
+import { useWorkbookExportStatus } from "../exports/WorkbookExportStatus";
 import { ImportWarningList } from "./ImportWarningList";
 
 export function WorkbookImportControl() {
   const headingId = useId();
   const queryClient = useQueryClient();
+  const { setStatus } = useWorkbookExportStatus();
   const [isOpen, setIsOpen] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<WorkbookImportPreview | null>(null);
@@ -55,8 +55,9 @@ export function WorkbookImportControl() {
       const payload = (await uploadWorkbook("/api/imports/workbook")) as WorkbookImportResult;
       setStatusMessage(`workbook を取り込みました: ${payload.source_filename}`);
       setIsOpen(false);
-      await invalidateFinancialSummaryQueries(queryClient);
-      await queryClient.invalidateQueries({ queryKey: ["imports"] });
+      // A replacement can reuse identifiers for unrelated records.
+      setStatus(null);
+      await queryClient.resetQueries();
     } catch (error) {
       setDialogError(error instanceof Error ? error.message : "workbook を取り込めませんでした。");
     } finally {

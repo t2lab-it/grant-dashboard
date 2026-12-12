@@ -19,7 +19,7 @@ export type EditPlannedItemDialogProps = {
   fiscalYear: number;
   item: PlannedItem;
   onClose: () => void;
-  onSaved: () => Promise<void>;
+  onSaved: (destinationFundId?: number) => Promise<void>;
 };
 
 export function EditPlannedItemDialog({
@@ -87,7 +87,7 @@ export function EditPlannedItemDialog({
         return;
       }
 
-      await onSaved();
+      await onSaved(Number(selectedFundId));
       const nextWarnings = Array.isArray(result.data.warnings)
         ? result.data.warnings.filter((warning: unknown): warning is string => typeof warning === "string")
         : [];

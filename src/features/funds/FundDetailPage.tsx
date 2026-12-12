@@ -114,7 +114,6 @@ export function FundDetailPage() {
     isError,
     clearDeletedFund,
     refreshFundDetail,
-    refreshFundDetailAndOverview,
   } = useFundDetailData(parsedFundId);
 
   useEffect(() => {
@@ -478,7 +477,7 @@ export function FundDetailPage() {
             })),
           }}
           onClose={() => setIsEditingFund(false)}
-          onSaved={refreshFundDetailAndOverview}
+          onSaved={refreshFundDetail}
           onDeleted={async () => {
             await clearDeletedFund();
             navigate(overviewHref, { replace: true });

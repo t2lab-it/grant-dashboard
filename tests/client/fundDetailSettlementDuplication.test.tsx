@@ -8,7 +8,7 @@ import { fetchMock, renderAppRoute, setupFundDetailTests } from "./fundDetailTes
 describe("Fund detail interactions", () => {
   setupFundDetailTests();
 
-  it("shows action buttons for planned items and opens a settlement modal that submits the linked actual entry", async () => {
+  it("settles the linked plan and clears its overdue alert without navigating away", async () => {
     const user = userEvent.setup();
     const today = formatTokyoDateKey(new Date()).replaceAll("-", "/");
     let currentFundDetail: {
@@ -79,6 +79,16 @@ describe("Fund detail interactions", () => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.pathname : input.url;
       const method = init?.method ?? "GET";
 
+      if (url.startsWith("/api/overview")) {
+        return Response.json({ selectedFiscalYear: 2026, availableFiscalYears: [2026], funds: [] });
+      }
+      if (url === "/api/header-alerts?year=2026") {
+        const primary = currentFundDetail.plannedItems.length === 0
+          ? []
+          : [{ key: "overdue", label: "期限超過", count: 1, severity: "warning", items: [] }];
+        return Response.json({ primary, supporting: [] });
+      }
+
       if (url === "/api/funds/1" && method === "GET") {
         return {
           ok: true,
@@ -111,9 +121,10 @@ describe("Fund detail interactions", () => {
       throw new Error(`Unexpected fetch: ${method} ${url}`);
     });
 
-    const view = renderAppRoute("/funds/1");
+    const view = renderAppRoute("/funds/1?year=2026");
     const fundPage = within(view.container);
     const plannedTable = await fundPage.findByRole("table", { name: "予定" });
+    expect(await fundPage.findByRole("button", { name: "期限超過 1" })).toBeInTheDocument();
 
     await user.click(within(plannedTable).getByRole("button", { name: "精算" }));
 
@@ -145,6 +156,7 @@ describe("Fund detail interactions", () => {
       }),
     });
     expect(await fundPage.findByText("未精算の予定はまだありません。")).toBeInTheDocument();
+    expect(await fundPage.findByRole("button", { name: "問題なし" })).toBeInTheDocument();
     expect(fundPage.getByText("GPU サーバ保守更新")).toBeInTheDocument();
   });
 

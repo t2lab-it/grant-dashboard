@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import type { HeaderAlertCategory, HeaderAlertDetail, HeaderAlertsResponse } from "../contracts/headerAlerts";
+import { queryKeys } from "../lib/queryKeys";
 import { apiGet } from "../lib/api";
 import { formatRatePercentage } from "../lib/executionRate";
 import { formatAmount } from "../lib/format";
@@ -76,7 +77,7 @@ export function HeaderAlerts({ selectedFiscalYear }: { selectedFiscalYear: numbe
   const [isOpen, setIsOpen] = useState(false);
   const stripRef = useRef<HTMLDivElement | null>(null);
   const { data } = useQuery({
-    queryKey: ["header-alerts", selectedFiscalYear],
+    queryKey: queryKeys.headerAlerts(selectedFiscalYear),
     queryFn: () => apiGet<HeaderAlertsResponse>(`/api/header-alerts?year=${selectedFiscalYear ?? 0}`),
     enabled: selectedFiscalYear !== null,
   });

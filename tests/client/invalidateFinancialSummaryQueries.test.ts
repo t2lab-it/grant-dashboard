@@ -4,16 +4,24 @@ import { invalidateFinancialSummaryQueries } from "../../src/lib/invalidateFinan
 import { queryKeys } from "../../src/lib/queryKeys";
 
 describe("invalidateFinancialSummaryQueries", () => {
-  test("invalidates annual overview and all-year comparison without touching unrelated data", async () => {
+  test("refreshes the summaries and both ends of a transfer while leaving other funds alone", async () => {
     const queryClient = new QueryClient();
-    queryClient.setQueryData(queryKeys.overview.detail(2026), { selectedFiscalYear: 2026 });
-    queryClient.setQueryData(queryKeys.fiscalYearComparison.all, { fiscalYears: [] });
+    const affected = [
+      queryKeys.overview.detail(2026),
+      queryKeys.overview.monthlySummary(2026, "2026-06"),
+      queryKeys.fiscalYearComparison.all,
+      queryKeys.headerAlerts(2026),
+      queryKeys.search("/api/search?year=2026"),
+      queryKeys.fund.detail(2),
+      queryKeys.fund.detail(3),
+      queryKeys.fund.categoryOptions(3),
+    ];
+    for (const key of affected) queryClient.setQueryData(key, {});
     queryClient.setQueryData(queryKeys.fund.detail(1), { fund: { id: 1 } });
 
-    await invalidateFinancialSummaryQueries(queryClient);
+    await invalidateFinancialSummaryQueries(queryClient, 2, 3);
 
-    expect(queryClient.getQueryState(queryKeys.overview.detail(2026))?.isInvalidated).toBe(true);
-    expect(queryClient.getQueryState(queryKeys.fiscalYearComparison.all)?.isInvalidated).toBe(true);
+    for (const key of affected) expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(queryKeys.fund.detail(1))?.isInvalidated).toBe(false);
   });
 });

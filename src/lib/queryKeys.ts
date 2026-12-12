@@ -1,15 +1,18 @@
+const summaries = ["financial-summary"] as const;
+const fund = (fundId: number | null) => ["fund", fundId] as const;
+
 export const queryKeys = {
+  summaries,
   overview: {
-    all: ["overview"] as const,
-    detail: (fiscalYear?: number) => ["overview", fiscalYear ?? "auto"] as const,
-    monthlySummary: (fiscalYear: number, month: string) => ["overview", "monthly-summary", fiscalYear, month] as const,
+    detail: (year?: number) => [...summaries, "overview", year ?? "auto"] as const,
+    monthlySummary: (year: number, month: string) => [...summaries, "monthly-summary", year, month] as const,
   },
-  fiscalYearComparison: {
-    all: ["fiscal-year-comparison"] as const,
-  },
+  fiscalYearComparison: { all: [...summaries, "fiscal-year-comparison"] as const },
+  headerAlerts: (year: number | null) => [...summaries, "header-alerts", year] as const,
+  search: (path: string) => [...summaries, "search", path] as const,
   fund: {
-    detail: (fundId: number) => ["fund", fundId] as const,
-    categoryOptions: (fundId: number | null) => ["fund-category-options", fundId] as const,
+    detail: fund,
+    categoryOptions: (fundId: number | null) => [...fund(fundId), "category-options"] as const,
   },
   classifications: { all: ["classifications"] as const },
 };

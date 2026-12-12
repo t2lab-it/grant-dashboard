@@ -1,5 +1,6 @@
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { queryKeys } from "../../lib/queryKeys";
 import { apiGet } from "../../lib/api";
 import { formatAmount } from "../../lib/format";
 
@@ -53,7 +54,7 @@ export function SearchPage() {
   const searchPath = buildSearchApiPath(searchParams);
   const activeTab = parseSearchTab(searchParams.get("tab"));
   const { data, isError, error, isFetching, refetch } = useQuery({
-    queryKey: ["search", searchPath],
+    queryKey: queryKeys.search(searchPath),
     queryFn: () => apiGet<SearchResponse>(searchPath),
   });
 

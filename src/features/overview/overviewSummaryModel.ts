@@ -275,7 +275,11 @@ export function getTodayProgressLabelPlacement({
   todayMarkerX: number;
   width: number;
 }) {
-  const estimatedLabelWidth = Math.max(56, ...labelLines.map((line) => line.length * 7.8));
+  // The Japanese prefixes and full-width colon are wider than the numeric values.
+  const estimatedLabelWidth = Math.max(
+    56,
+    ...labelLines.map((line) => Array.from(line).reduce((sum, char) => sum + (char.charCodeAt(0) > 127 ? 12 : 8), 0)),
+  );
   const lineHeight = 13;
   const blockHeight = 6 + lineHeight * labelLines.length;
   const rightX = todayMarkerX + 8;
@@ -309,7 +313,7 @@ export function getTodayProgressLabelPlacement({
   const textAnchor = canPlaceRight ? "start" : "end";
   const x = canPlaceRight ? rightX : leftX;
   const surfacePaddingX = 5;
-  const surfacePaddingY = 4;
+  const surfacePaddingY = 2;
   const surfaceWidth = estimatedLabelWidth + surfacePaddingX * 2;
   const unclampedSurfaceX = textAnchor === "start" ? x - surfacePaddingX : x - estimatedLabelWidth - surfacePaddingX;
   const surfaceX = clamp(unclampedSurfaceX, padding.left + 2, width - padding.right - surfaceWidth - 2);

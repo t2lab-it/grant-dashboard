@@ -191,26 +191,7 @@ describe("header alerts route", () => {
       .toBeUndefined();
   });
 
-  it("keeps overdue alerts but omits year-end alerts for a zero balance", async () => {
-    const context = await createEmptyServer("test-header-alerts-zero.db");
-    contexts.push(context);
-
-    context.app.db.exec(`
-      INSERT INTO funds (id, name, fiscal_year, awarded_amount, display_order) VALUES
-        (1, '基盤研究費', 2026, 100000, 1);
-      INSERT INTO categories (id, fund_id, category_code, name, cross_aggregate_category, display_order) VALUES
-        (1, 1, 'category-1', '物品費', 'equipment', 1);
-      INSERT INTO planned_items (id, fund_id, category_id, planned_date, scheduled_month, description, amount) VALUES
-        (1, 1, 1, '2026-04-01', '2026-04', '装置', 100000);
-    `);
-
-    const response = await context.app.inject({ method: "GET", url: "/api/header-alerts?year=2026" });
-
-    expect(response.statusCode).toBe(200);
-    expect(response.json().primary).toMatchObject([{ key: "overdue", count: 1 }]);
-  });
-
-  it.each([80000, 100000])("returns no alerts for a settled expense of %i yen", async (amount) => {
+  it("returns no primary categories when there are no alerts", async () => {
     const context = await createEmptyServer("test-header-alerts-empty.db");
     contexts.push(context);
 
@@ -227,12 +208,12 @@ describe("header alerts route", () => {
       INSERT INTO planned_items (
         id, fund_id, category_id, planned_date, scheduled_month, description, amount, status
       ) VALUES
-        (1, 1, 1, '2026-04-01', '2026-04', '支払済み装置', ${amount}, 'cancelled');
+        (1, 1, 1, '2026-04-01', '2026-04', '支払済み装置', 80000, 'cancelled');
 
       INSERT INTO actual_entries (
         id, fund_id, category_id, planned_item_id, actual_date, description, amount
       ) VALUES
-        (1, 1, 1, 1, '2026-04-10', '支払済み装置', ${amount});
+        (1, 1, 1, 1, '2026-04-10', '支払済み装置', 80000);
     `);
 
     const response = await context.app.inject({

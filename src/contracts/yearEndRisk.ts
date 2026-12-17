@@ -54,6 +54,10 @@ function getRiskKinds(
   overduePlannedAmount: number,
   thresholds: YearEndRiskThresholds,
 ): YearEndRiskKind[] {
+  if (fund.freeBalance === 0) {
+    return [];
+  }
+
   const plannedBalanceRate = getPlannedBalanceRate(fund);
   const riskKinds: YearEndRiskKind[] = [];
 

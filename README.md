@@ -57,7 +57,7 @@ npm run screenshots:demo
 ## 詳細ドキュメント
 
 - [Workbook 運用](docs/workbook.md)
-  - workbook 形式
+  - workbook 形式と[取込時の定義](server/imports/simpleWorkbookContract.ts)・[出力行の生成](server/exports/workbookRows.ts)
   - dry-run / import / replace
   - JSON export / 収支簿 Excel export / workbook round-trip export
   - backup / restore

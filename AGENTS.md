@@ -10,9 +10,16 @@
 - Treat files under `docs/superpowers/plans/` as local-only by default. Do not add, stage, commit, or push them unless the user explicitly asks for versioned plan documentation.
 - Before committing, review `docs/superpowers/` changes and delete or leave untracked any temporary task-specific docs that are not intended to remain as project documentation.
 
+## Budget Dashboard Safeguards
+
+Preserve user-specified Japanese UI labels exactly.
+Before handling a real workbook, check whether Git already tracks it with `git ls-files -- <path>`.
+An ignore rule alone cannot establish that a workbook is untracked.
+Preserve the original when testing imports or exports.
+
 ## Budget Dashboard Test Policy
 
-Apply the machine-wide Codex test quality policy, and treat the following `budget_dashboard` areas as high-value coverage. Keep tests that protect:
+Apply the machine-wide Codex test quality policy, and treat the following `grant-dashboard` areas as high-value coverage. Keep tests that protect:
 
 - Core user workflows across overview, fund detail, forms, dialogs, routing, search, filters, and import/export actions.
 - Workbook import/export contracts, including sheet names, column names, identity fields, duplicate handling, and persistence boundaries.
